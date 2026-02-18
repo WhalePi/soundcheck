@@ -49,15 +49,25 @@ public class SoundCheck {
         }));
         
         try {
-            // Select device
-            int deviceIndex = selectDevice();
-            if (deviceIndex < 0) {
-                display.printGoodbye();
-                return;
+            while (running) {
+                // Select device
+                int deviceIndex = selectDevice();
+                if (deviceIndex < 0) {
+                    display.printGoodbye();
+                    return;
+                }
+                
+                // Select sample rate
+                float sampleRate = selectSampleRate(deviceIndex);
+                if (sampleRate < 0) {
+                    // User chose to go back, continue to device selection
+                    continue;
+                }
+                
+                // Start level metering
+                startMetering(deviceIndex, sampleRate);
+                break;
             }
-            
-            // Start level metering
-            startMetering(deviceIndex);
             
         } catch (Exception e) {
             display.printError("Fatal error: " + e.getMessage());
@@ -112,14 +122,63 @@ public class SoundCheck {
     }
     
     /**
+     * Display sample rate selection menu and get user choice
+     * Returns the selected sample rate, or -1 to go back
+     */
+    private float selectSampleRate(int deviceIndex) {
+        BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
+        String deviceName = deviceManager.getDeviceNames().get(deviceIndex);
+        
+        // Find max sample rate and generate options
+        float maxRate = deviceManager.findMaxSampleRate(deviceIndex);
+        float[] sampleRates = AudioDeviceManager.getSampleRateOptions(maxRate);
+        
+        while (true) {
+            display.printSampleRateMenu(deviceName, sampleRates, maxRate);
+            
+            System.out.print("  Enter sample rate option (1-" + sampleRates.length + "): ");
+            
+            try {
+                String input = reader.readLine();
+                if (input == null) {
+                    return -1;
+                }
+                input = input.trim();
+                
+                int choice = Integer.parseInt(input);
+                
+                if (choice == 0) {
+                    return -1; // Go back to device selection
+                }
+                
+                if (choice >= 1 && choice <= sampleRates.length) {
+                    return sampleRates[choice - 1];
+                }
+                
+                display.printError("Invalid choice. Please enter a number between 1 and " + sampleRates.length);
+                
+            } catch (NumberFormatException e) {
+                display.printError("Please enter a valid number");
+            } catch (IOException e) {
+                display.printError("Error reading input: " + e.getMessage());
+                return -1;
+            }
+        }
+    }
+    
+    /**
      * Start the level metering display
      */
-    private void startMetering(int deviceIndex) throws LineUnavailableException {
+    private void startMetering(int deviceIndex, float sampleRate) throws LineUnavailableException {
         String deviceName = deviceManager.getDeviceNames().get(deviceIndex);
         display.setDeviceName(deviceName);
         
-        // Find a supported audio format (prefer stereo if available)
-        AudioFormat format = deviceManager.findSupportedFormat(deviceIndex);
+        // Create audio format with selected sample rate
+        AudioFormat format = deviceManager.createFormat(deviceIndex, sampleRate);
+        if (format == null) {
+            // Fall back to finding any supported format
+            format = deviceManager.findSupportedFormat(deviceIndex);
+        }
         if (format == null) {
             // Fall back to default format
             format = AudioDeviceManager.getDefaultFormat();

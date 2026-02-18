@@ -3,8 +3,9 @@ package soundcheck.main;
 import java.io.PrintStream;
 
 /**
- * Renders level meters in the terminal with emojis and colors.
+ * Renders level meters in the terminal.
  * Uses ANSI escape codes for dynamic updates without scrolling.
+ * ASCII-only for maximum compatibility (Raspberry Pi, etc.)
  */
 public class TerminalDisplay {
     
@@ -19,17 +20,18 @@ public class TerminalDisplay {
     private static final String HIDE_CURSOR = ESC + "?25l";
     private static final String SHOW_CURSOR = ESC + "?25h";
     private static final String CLEAR_LINE = ESC + "2K";
+    private static final String CLEAR_TO_END = ESC + "J";  // Clear from cursor to end of screen
     
-    // Emoji characters for visual appeal
-    private static final String SPEAKER = "🔊";
-    private static final String MICROPHONE = "🎤";
-    private static final String FIRE = "🔥";
-    private static final String CHECKMARK = "✅";
-    private static final String WARNING = "⚠️";
-    private static final String SOUND_WAVE = "🎵";
-    private static final String BLOCK_FULL = "█";
-    private static final String BLOCK_LIGHT = "░";
-    private static final String PEAK_MARKER = "▏";
+    // ASCII characters for meter display
+    private static final String BLOCK_FULL = "#";
+    private static final String BLOCK_LIGHT = "-";
+    private static final String PEAK_MARKER = "|";
+    
+    // Status indicators (ASCII)
+    private static final String STATUS_CLIP = "[CLIP]";
+    private static final String STATUS_HIGH = "[HIGH]";
+    private static final String STATUS_GOOD = "[ OK ]";
+    private static final String STATUS_LOW  = "[LOW ]";
     
     private PrintStream out;
     private String deviceName;
@@ -109,12 +111,12 @@ public class TerminalDisplay {
         
         // Header
         writeLine("");
-        writeLine("  " + SOUND_WAVE + " ════════════════════════════════════════════════════════════ " + SOUND_WAVE);
-        writeLine("  " + MICROPHONE + "  SOUND CHECK - Audio Level Meter");
-        writeLine("  " + SOUND_WAVE + " ════════════════════════════════════════════════════════════ " + SOUND_WAVE);
+        writeLine("  +============================================================+");
+        writeLine("  |              SOUND CHECK - Audio Level Meter               |");
+        writeLine("  +============================================================+");
         writeLine("");
-        writeLine("  " + SPEAKER + " Device: " + truncateString(deviceName, 50));
-        writeLine("  📊 Channels: " + numChannels + (numChannels == 1 ? " (Mono)" : numChannels == 2 ? " (Stereo)" : ""));
+        writeLine("  Device: " + truncateString(deviceName, 50));
+        writeLine("  Channels: " + numChannels + (numChannels == 1 ? " (Mono)" : numChannels == 2 ? " (Stereo)" : ""));
         writeLine("");
         
         // Render meter for each channel
@@ -128,10 +130,13 @@ public class TerminalDisplay {
         
         // Footer
         writeLine("");
-        writeLine("  " + SOUND_WAVE + " Tap your microphone to test levels");
+        writeLine("  Tap your microphone to test levels");
         writeLine("");
         writeLine("  Press Ctrl+C to exit");
         writeLine("");
+        
+        // Clear any remaining lines below our content
+        frameBuffer.append(CLEAR_TO_END);
         
         // Output entire frame at once
         out.print(frameBuffer.toString());
@@ -143,7 +148,7 @@ public class TerminalDisplay {
      */
     private void renderChannelMeter(int channel, double rmsDb, double peakDb, double peakHold) {
         String label = getChannelLabel(channel);
-        String statusEmoji = getStatusEmoji(peakDb);
+        String status = getStatusText(peakDb);
         
         // Calculate positions
         int rmsPos = dbToPosition(rmsDb);
@@ -162,31 +167,31 @@ public class TerminalDisplay {
         }
         
         // Channel header
-        writeLine(String.format("  ┌─ Ch %s ─────────────────────────────────────────────────────────┐", label));
+        writeLine(String.format("  +-- Ch %s ----------------------------------------------------------+", label));
         
         // Meter bar with status
-        writeLine(String.format("  │ %s [%s] │", statusEmoji, meter.toString()));
+        writeLine(String.format("  | %s [%s] |", status, meter.toString()));
         
         // dB scale and values
-        writeLine(String.format("  │    -60       -40       -20      -10    -6  -3  0  dB           │"));
-        writeLine(String.format("  │    RMS: %7.1f dB    Peak: %7.1f dB                         │", rmsDb, peakDb));
+        writeLine(String.format("  |       -60       -40       -20      -10    -6  -3  0  dB        |"));
+        writeLine(String.format("  |       RMS: %7.1f dB    Peak: %7.1f dB                      |", rmsDb, peakDb));
         
         // Channel footer
-        writeLine("  └──────────────────────────────────────────────────────────────────┘");
+        writeLine("  +------------------------------------------------------------------+");
     }
     
     /**
-     * Get status emoji based on level
+     * Get status text based on level
      */
-    private String getStatusEmoji(double peakDb) {
+    private String getStatusText(double peakDb) {
         if (peakDb > -1) {
-            return FIRE;
+            return STATUS_CLIP;
         } else if (peakDb > -6) {
-            return WARNING;
+            return STATUS_HIGH;
         } else if (peakDb > -20) {
-            return CHECKMARK;
+            return STATUS_GOOD;
         } else {
-            return "📉";
+            return STATUS_LOW;
         }
     }
     
@@ -204,25 +209,63 @@ public class TerminalDisplay {
     public void printDeviceMenu(java.util.List<String> devices) {
         clearScreen();
         out.println();
-        out.println("  " + SOUND_WAVE + " ════════════════════════════════════════════════════════════ " + SOUND_WAVE);
-        out.println("  " + MICROPHONE + "  SOUND CHECK - Select Audio Input Device");
-        out.println("  " + SOUND_WAVE + " ════════════════════════════════════════════════════════════ " + SOUND_WAVE);
+        out.println("  +============================================================+");
+        out.println("  |         SOUND CHECK - Select Audio Input Device            |");
+        out.println("  +============================================================+");
         out.println();
         
         if (devices.isEmpty()) {
-            out.println("  " + WARNING + " No audio input devices found!");
+            out.println("  [!] No audio input devices found!");
             out.println();
             out.println("  Make sure your microphone is connected and try again.");
         } else {
             out.println("  Available input devices:");
             out.println();
             for (int i = 0; i < devices.size(); i++) {
-                out.printf("    [%d] %s %s%n", i + 1, SPEAKER, truncateString(devices.get(i), 50));
+                out.printf("    [%d] %s%n", i + 1, truncateString(devices.get(i), 50));
             }
             out.println();
-            out.println("    [0] 🚪 Exit");
+            out.println("    [0] Exit");
         }
         out.println();
+    }
+    
+    /**
+     * Print sample rate selection menu
+     */
+    public void printSampleRateMenu(String deviceName, float[] sampleRates, float maxRate) {
+        clearScreen();
+        out.println();
+        out.println("  +============================================================+");
+        out.println("  |            SOUND CHECK - Select Sample Rate                |");
+        out.println("  +============================================================+");
+        out.println();
+        out.println("  Device: " + truncateString(deviceName, 50));
+        out.println("  Max supported rate: " + formatSampleRate(maxRate));
+        out.println();
+        out.println("  Available sample rates:");
+        out.println();
+        for (int i = 0; i < sampleRates.length; i++) {
+            out.printf("    [%d] %s%n", i + 1, formatSampleRate(sampleRates[i]));
+        }
+        out.println();
+        out.println("    [0] Back to device selection");
+        out.println();
+    }
+    
+    /**
+     * Format sample rate for display (e.g., "48000 Hz" or "96 kHz")
+     */
+    private String formatSampleRate(float rate) {
+        if (rate >= 1000) {
+            if (rate % 1000 == 0) {
+                return String.format("%.0f kHz", rate / 1000);
+            } else {
+                return String.format("%.1f kHz", rate / 1000);
+            }
+        } else {
+            return String.format("%.0f Hz", rate);
+        }
     }
     
     /**
@@ -230,7 +273,7 @@ public class TerminalDisplay {
      */
     public void printError(String message) {
         out.println();
-        out.println("  " + WARNING + " Error: " + message);
+        out.println("  [!] Error: " + message);
         out.println();
     }
     
@@ -239,7 +282,7 @@ public class TerminalDisplay {
      */
     public void printSuccess(String message) {
         out.println();
-        out.println("  " + CHECKMARK + " " + message);
+        out.println("  [OK] " + message);
         out.println();
     }
     
@@ -257,7 +300,7 @@ public class TerminalDisplay {
      */
     public void printGoodbye() {
         out.println();
-        out.println("  " + SOUND_WAVE + " Thanks for using Sound Check! " + SOUND_WAVE);
+        out.println("  Thanks for using Sound Check!");
         out.println();
     }
 }

@@ -123,4 +123,73 @@ public class AudioDeviceManager {
         }
         return null;
     }
+    
+    /**
+     * Find the maximum supported sample rate for a device
+     */
+    public float findMaxSampleRate(int deviceIndex) {
+        Mixer.Info mixerInfo = getDevice(deviceIndex);
+        if (mixerInfo == null) return 44100.0f;
+        
+        Mixer mixer = AudioSystem.getMixer(mixerInfo);
+        
+        // Test sample rates from highest to lowest
+        float[] testRates = {384000.0f, 192000.0f, 96000.0f, 48000.0f, 44100.0f, 22050.0f, 16000.0f, 8000.0f};
+        int[] channelCounts = {2, 1};
+        
+        for (float rate : testRates) {
+            for (int channels : channelCounts) {
+                AudioFormat format = new AudioFormat(rate, 16, channels, true, false);
+                DataLine.Info info = new DataLine.Info(TargetDataLine.class, format);
+                if (mixer.isLineSupported(info)) {
+                    return rate;
+                }
+            }
+        }
+        return 44100.0f; // Default fallback
+    }
+    
+    /**
+     * Generate 5 sample rate options based on maximum rate
+     * Returns rates in ascending order
+     */
+    public static float[] getSampleRateOptions(float maxRate) {
+        // Define rate tiers
+        if (maxRate >= 384000.0f) {
+            return new float[] {24000.0f, 48000.0f, 96000.0f, 192000.0f, 384000.0f};
+        } else if (maxRate >= 192000.0f) {
+            return new float[] {12000.0f, 24000.0f, 48000.0f, 96000.0f, 192000.0f};
+        } else if (maxRate >= 96000.0f) {
+            return new float[] {8000.0f, 16000.0f, 24000.0f, 48000.0f, 96000.0f};
+        } else if (maxRate >= 48000.0f) {
+            return new float[] {8000.0f, 16000.0f, 22050.0f, 44100.0f, 48000.0f};
+        } else if (maxRate >= 44100.0f) {
+            return new float[] {8000.0f, 11025.0f, 16000.0f, 22050.0f, 44100.0f};
+        } else {
+            return new float[] {8000.0f, 11025.0f, 16000.0f, 22050.0f, maxRate};
+        }
+    }
+    
+    /**
+     * Create an audio format with the specified sample rate (prefer stereo)
+     */
+    public AudioFormat createFormat(int deviceIndex, float sampleRate) {
+        Mixer.Info mixerInfo = getDevice(deviceIndex);
+        if (mixerInfo == null) return null;
+        
+        Mixer mixer = AudioSystem.getMixer(mixerInfo);
+        int[] channelCounts = {2, 1}; // Try stereo first
+        int[] sampleSizes = {16, 8};
+        
+        for (int channels : channelCounts) {
+            for (int bits : sampleSizes) {
+                AudioFormat format = new AudioFormat(sampleRate, bits, channels, true, false);
+                DataLine.Info info = new DataLine.Info(TargetDataLine.class, format);
+                if (mixer.isLineSupported(info)) {
+                    return format;
+                }
+            }
+        }
+        return null;
+    }
 }
