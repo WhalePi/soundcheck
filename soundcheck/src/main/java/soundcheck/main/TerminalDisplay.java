@@ -23,8 +23,8 @@ public class TerminalDisplay {
     private static final String CLEAR_TO_END = ESC + "J";  // Clear from cursor to end of screen
     
     // ASCII characters for meter display
-    private static final String BLOCK_FULL = "#";
-    private static final String BLOCK_LIGHT = "-";
+    private static final String BLOCK_FULL = "\u2588";  // █ solid block
+    private static final String BLOCK_LIGHT = "\u2591"; // ░ light shade
     private static final String PEAK_MARKER = "|";
     
     // Status indicators (ASCII)
