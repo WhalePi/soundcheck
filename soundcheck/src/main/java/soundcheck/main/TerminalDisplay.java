@@ -22,6 +22,18 @@ public class TerminalDisplay {
     private static final String CLEAR_LINE = ESC + "2K";
     private static final String CLEAR_TO_END = ESC + "J";  // Clear from cursor to end of screen
     
+    // ANSI color codes (compatible with Raspberry Pi)
+    private static final String COLOR_RESET = ESC + "0m";
+    private static final String COLOR_RED = ESC + "91m";      // Bright red
+    private static final String COLOR_GREEN = ESC + "92m";    // Bright green
+    private static final String COLOR_YELLOW = ESC + "93m";   // Bright yellow
+    private static final String COLOR_BLUE = ESC + "94m";     // Bright blue
+    private static final String COLOR_CYAN = ESC + "96m";     // Bright cyan
+    private static final String COLOR_WHITE = ESC + "97m";    // Bright white
+    private static final String COLOR_GRAY = ESC + "90m";     // Bright black (gray)
+    private static final String COLOR_BOLD = ESC + "1m";      // Bold
+    private static final String COLOR_DIM = ESC + "2m";       // Dim
+    
     // ASCII characters for meter display
     private static final String BLOCK_FULL = "\u2588";  // █ solid block
     private static final String BLOCK_LIGHT = "\u2591"; // ░ light shade
@@ -111,12 +123,12 @@ public class TerminalDisplay {
         
         // Header
         writeLine("");
-        writeLine("  +============================================================+");
-        writeLine("  |              SOUND CHECK - Audio Level Meter               |");
-        writeLine("  +============================================================+");
+        writeLine(COLOR_CYAN + "  +============================================================+" + COLOR_RESET);
+        writeLine(COLOR_CYAN + "  |" + COLOR_BOLD + COLOR_WHITE + "              SOUND CHECK - Audio Level Meter               " + COLOR_RESET + COLOR_CYAN + "|" + COLOR_RESET);
+        writeLine(COLOR_CYAN + "  +============================================================+" + COLOR_RESET);
         writeLine("");
-        writeLine("  Device: " + truncateString(deviceName, 50));
-        writeLine("  Channels: " + numChannels + (numChannels == 1 ? " (Mono)" : numChannels == 2 ? " (Stereo)" : ""));
+        writeLine(COLOR_BOLD + "  Device: " + COLOR_RESET + truncateString(deviceName, 50));
+        writeLine(COLOR_BOLD + "  Channels: " + COLOR_RESET + numChannels + (numChannels == 1 ? " (Mono)" : numChannels == 2 ? " (Stereo)" : ""));
         writeLine("");
         
         // Render meter for each channel
@@ -130,9 +142,9 @@ public class TerminalDisplay {
         
         // Footer
         writeLine("");
-        writeLine("  Tap your microphone to test levels");
+        writeLine(COLOR_DIM + "  Tap your microphone to test levels" + COLOR_RESET);
         writeLine("");
-        writeLine("  Press Ctrl+C to exit");
+        writeLine(COLOR_DIM + "  Press Ctrl+C to exit" + COLOR_RESET);
         writeLine("");
         
         // Clear any remaining lines below our content
@@ -149,35 +161,56 @@ public class TerminalDisplay {
     private void renderChannelMeter(int channel, double rmsDb, double peakDb, double peakHold) {
         String label = getChannelLabel(channel);
         String status = getStatusText(peakDb);
+        String statusColor = getStatusColor(peakDb);
         
         // Calculate positions
         int rmsPos = dbToPosition(rmsDb);
         int holdPos = dbToPosition(20 * Math.log10(Math.max(peakHold, 1e-10)));
         
-        // Build the meter bar
+        // Build the meter bar with color gradient
         StringBuilder meter = new StringBuilder();
         for (int i = 0; i < METER_WIDTH; i++) {
+            String color = getMeterColor(i, METER_WIDTH);
+            
             if (i == holdPos && holdPos > 0 && holdPos > rmsPos) {
-                meter.append(PEAK_MARKER);
+                meter.append(color).append(PEAK_MARKER).append(COLOR_RESET);
             } else if (i < rmsPos) {
-                meter.append(BLOCK_FULL);
+                meter.append(color).append(BLOCK_FULL).append(COLOR_RESET);
             } else {
-                meter.append(BLOCK_LIGHT);
+                meter.append(COLOR_DIM).append(BLOCK_LIGHT).append(COLOR_RESET);
             }
         }
         
         // Channel header
-        writeLine(String.format("  +-- Ch %s ----------------------------------------------------------+", label));
+        writeLine(String.format(COLOR_CYAN + "  +-- Ch %s ----------------------------------------------------------+" + COLOR_RESET, label));
         
         // Meter bar with status
-        writeLine(String.format("  | %s [%s] |", status, meter.toString()));
+        writeLine(String.format(COLOR_CYAN + "  |" + COLOR_RESET + " %s%s%s " + COLOR_CYAN + "[" + COLOR_RESET + "%s" + COLOR_CYAN + "]" + COLOR_RESET + " " + COLOR_CYAN + "|" + COLOR_RESET, 
+            statusColor, status, COLOR_RESET, meter.toString()));
         
         // dB scale and values
-        writeLine(String.format("  |       -60       -40       -20      -10    -6  -3  0  dB        |"));
-        writeLine(String.format("  |       RMS: %7.1f dB    Peak: %7.1f dB                      |", rmsDb, peakDb));
+        writeLine(String.format(COLOR_CYAN + "  |" + COLOR_RESET + COLOR_DIM + "       -60       -40       -20      -10    -6  -3  0  dB        " + COLOR_RESET + COLOR_CYAN + "|" + COLOR_RESET));
+        writeLine(String.format(COLOR_CYAN + "  |" + COLOR_RESET + "       RMS: %7.1f dB    Peak: %7.1f dB                      " + COLOR_CYAN + "|" + COLOR_RESET, rmsDb, peakDb));
         
         // Channel footer
-        writeLine("  +------------------------------------------------------------------+");
+        writeLine(COLOR_CYAN + "  +------------------------------------------------------------------+" + COLOR_RESET);
+    }
+    
+    /**
+     * Get color for meter position based on dB level
+     */
+    private String getMeterColor(int position, int totalWidth) {
+        double percentage = (double) position / totalWidth;
+        
+        if (percentage > 0.95) {  // > -3 dB
+            return COLOR_RED;
+        } else if (percentage > 0.90) {  // > -6 dB
+            return COLOR_YELLOW;
+        } else if (percentage > 0.67) {  // > -20 dB
+            return COLOR_GREEN;
+        } else {
+            return COLOR_GREEN;  // Lower levels still green but will be dimmer
+        }
     }
     
     /**
@@ -196,6 +229,21 @@ public class TerminalDisplay {
     }
     
     /**
+     * Get status color based on level
+     */
+    private String getStatusColor(double peakDb) {
+        if (peakDb > -1) {
+            return COLOR_BOLD + COLOR_RED;  // CLIP - bold red
+        } else if (peakDb > -6) {
+            return COLOR_YELLOW;  // HIGH - yellow
+        } else if (peakDb > -20) {
+            return COLOR_GREEN;  // GOOD - green
+        } else {
+            return COLOR_GRAY;  // LOW - gray
+        }
+    }
+    
+    /**
      * Convert dB to meter position
      */
     private int dbToPosition(double db) {
@@ -209,23 +257,23 @@ public class TerminalDisplay {
     public void printDeviceMenu(java.util.List<String> devices) {
         clearScreen();
         out.println();
-        out.println("  +============================================================+");
-        out.println("  |         SOUND CHECK - Select Audio Input Device            |");
-        out.println("  +============================================================+");
+        out.println(COLOR_CYAN + "  +============================================================+" + COLOR_RESET);
+        out.println(COLOR_CYAN + "  |" + COLOR_BOLD + COLOR_WHITE + "         SOUND CHECK - Select Audio Input Device            " + COLOR_RESET + COLOR_CYAN + "|" + COLOR_RESET);
+        out.println(COLOR_CYAN + "  +============================================================+" + COLOR_RESET);
         out.println();
         
         if (devices.isEmpty()) {
-            out.println("  [!] No audio input devices found!");
+            out.println(COLOR_RED + "  [!] No audio input devices found!" + COLOR_RESET);
             out.println();
             out.println("  Make sure your microphone is connected and try again.");
         } else {
-            out.println("  Available input devices:");
+            out.println(COLOR_BOLD + "  Available input devices:" + COLOR_RESET);
             out.println();
             for (int i = 0; i < devices.size(); i++) {
-                out.printf("    [%d] %s%n", i + 1, truncateString(devices.get(i), 50));
+                out.printf("    " + COLOR_GREEN + "[%d]" + COLOR_RESET + " %s%n", i + 1, truncateString(devices.get(i), 50));
             }
             out.println();
-            out.println("    [0] Exit");
+            out.println("    " + COLOR_GRAY + "[0] Exit" + COLOR_RESET);
         }
         out.println();
     }
@@ -236,20 +284,20 @@ public class TerminalDisplay {
     public void printSampleRateMenu(String deviceName, float[] sampleRates, float maxRate) {
         clearScreen();
         out.println();
-        out.println("  +============================================================+");
-        out.println("  |            SOUND CHECK - Select Sample Rate                |");
-        out.println("  +============================================================+");
+        out.println(COLOR_CYAN + "  +============================================================+" + COLOR_RESET);
+        out.println(COLOR_CYAN + "  |" + COLOR_BOLD + COLOR_WHITE + "            SOUND CHECK - Select Sample Rate                " + COLOR_RESET + COLOR_CYAN + "|" + COLOR_RESET);
+        out.println(COLOR_CYAN + "  +============================================================+" + COLOR_RESET);
         out.println();
-        out.println("  Device: " + truncateString(deviceName, 50));
-        out.println("  Max supported rate: " + formatSampleRate(maxRate));
+        out.println(COLOR_BOLD + "  Device: " + COLOR_RESET + truncateString(deviceName, 50));
+        out.println(COLOR_BOLD + "  Max supported rate: " + COLOR_RESET + formatSampleRate(maxRate));
         out.println();
-        out.println("  Available sample rates:");
+        out.println(COLOR_BOLD + "  Available sample rates:" + COLOR_RESET);
         out.println();
         for (int i = 0; i < sampleRates.length; i++) {
-            out.printf("    [%d] %s%n", i + 1, formatSampleRate(sampleRates[i]));
+            out.printf("    " + COLOR_GREEN + "[%d]" + COLOR_RESET + " %s%n", i + 1, formatSampleRate(sampleRates[i]));
         }
         out.println();
-        out.println("    [0] Back to device selection");
+        out.println("    " + COLOR_GRAY + "[0] Back to device selection" + COLOR_RESET);
         out.println();
     }
     
@@ -273,7 +321,7 @@ public class TerminalDisplay {
      */
     public void printError(String message) {
         out.println();
-        out.println("  [!] Error: " + message);
+        out.println(COLOR_RED + "  [!] Error: " + COLOR_RESET + message);
         out.println();
     }
     
@@ -282,7 +330,7 @@ public class TerminalDisplay {
      */
     public void printSuccess(String message) {
         out.println();
-        out.println("  [OK] " + message);
+        out.println(COLOR_GREEN + "  [OK] " + COLOR_RESET + message);
         out.println();
     }
     
@@ -300,7 +348,7 @@ public class TerminalDisplay {
      */
     public void printGoodbye() {
         out.println();
-        out.println("  Thanks for using Sound Check!");
+        out.println(COLOR_CYAN + "  Thanks for using Sound Check!" + COLOR_RESET);
         out.println();
     }
 }

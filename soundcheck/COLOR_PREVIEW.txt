@@ -1,0 +1,47 @@
+SOUND CHECK - Color Preview
+===========================
+
+When you run Sound Check, you'll now see:
+
+┌─ DEVICE MENU ─────────────────────────────────┐
+│                                               │
+│  +============================================+ │ (cyan)
+│  │    SOUND CHECK - Select Audio Input       │ │ (bold white on cyan)
+│  +============================================+ │ (cyan)
+│                                               │
+│  Available input devices: (bold)              │
+│                                               │
+│    [1] USB Audio Device                       │ (green numbers)
+│    [2] Built-in Microphone                    │
+│    [0] Exit                                   │ (gray)
+│                                               │
+└───────────────────────────────────────────────┘
+
+
+┌─ LEVEL METER ─────────────────────────────────┐
+│                                               │
+│  +============================================+ │ (cyan)
+│  │      SOUND CHECK - Audio Level Meter      │ │ (bold white)
+│  +============================================+ │ (cyan)
+│                                               │
+│  +-- Ch L ----------------------------------- │ (cyan)
+│  │ [CLIP] [████████████████████████████████]  │ (red status, gradient bar)
+│  │        -60    -40    -20   -10  -6  -3  0 │ (dim scale)
+│  │        RMS: -12.3 dB  Peak: -0.5 dB        │
+│  +-------------------------------------------- │ (cyan)
+│                                               │
+│  Tap your microphone to test levels (dim)    │
+│  Press Ctrl+C to exit (dim)                   │
+│                                               │
+└───────────────────────────────────────────────┘
+
+METER BAR COLOR GRADIENT:
+████████████████████████ (green) for safe levels
+████ (yellow) for warning zone (-6 to -3 dB)
+█ (red) for danger zone (> -3 dB)
+
+STATUS COLORS:
+[CLIP] - Bold Red (audio is clipping!)
+[HIGH] - Yellow (approaching clipping)
+[ OK ] - Green (good signal level)
+[LOW ] - Gray (signal too quiet)
